@@ -11,12 +11,9 @@ class Agent:
 
     id: str
     name: str
-    persona_prompt: str
-    catchphrases: list[str] = field(default_factory=list)
-    content_rules: dict[str, Any] = field(default_factory=dict)
-    default_background: str | None = None
+    personality_description: str
     reference_images_folder: str | None = None
-    default_voice_id: str | None = None
+    has_generated_images: bool = False
     created_at: datetime | None = None
     updated_at: datetime | None = None
 
@@ -24,6 +21,6 @@ class Agent:
         """Validate agent data after initialization."""
         if not self.name or not self.name.strip():
             raise ValueError("Agent name cannot be empty")
-        if not self.persona_prompt or not self.persona_prompt.strip():
-            raise ValueError("Agent persona_prompt cannot be empty")
+        if not self.personality_description or not self.personality_description.strip():
+            raise ValueError("Agent personality_description cannot be empty")
 
