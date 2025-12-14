@@ -20,15 +20,10 @@ class AgentModel(Base):
     __tablename__ = "agents"
 
     id: Mapped[str] = mapped_column(String(36), primary_key=True, default=lambda: str(uuid4()))
-    name: Mapped[str] = mapped_column(String(255), nullable=False)
-    persona_prompt: Mapped[str] = mapped_column(Text, nullable=False)
-    catchphrases: Mapped[list[str]] = mapped_column(ARRAY(Text), nullable=False, default=list)
-    content_rules: Mapped[dict[str, Any]] = mapped_column(JSON, nullable=False, default=dict)
-    default_background: Mapped[str | None] = mapped_column(Text, nullable=True)
+    name: Mapped[str] = mapped_column(String(255), nullable=False, unique=True)
+    personality_description: Mapped[str] = mapped_column(Text, nullable=False)
     reference_images_folder: Mapped[str | None] = mapped_column(String(500), nullable=True)
-    default_voice_id: Mapped[str | None] = mapped_column(
-        String(36), ForeignKey("voices.id", ondelete="SET NULL"), nullable=True
-    )
+    has_generated_images: Mapped[bool] = mapped_column(default=False, nullable=False)
     created_at: Mapped[datetime] = mapped_column(
         DateTime(timezone=True), server_default=func.now(), nullable=False
     )
@@ -37,23 +32,6 @@ class AgentModel(Base):
         server_default=func.now(),
         onupdate=func.now(),
         nullable=False,
-    )
-
-
-class VoiceModel(Base):
-    """Voice ORM model."""
-
-    __tablename__ = "voices"
-
-    id: Mapped[str] = mapped_column(String(36), primary_key=True, default=lambda: str(uuid4()))
-    name: Mapped[str] = mapped_column(String(255), nullable=False)
-    provider: Mapped[str] = mapped_column(String(50), nullable=False)
-    provider_voice_id: Mapped[str | None] = mapped_column(String(255), nullable=True)
-    is_cloned: Mapped[bool] = mapped_column(default=False, nullable=False)
-    clone_audio_url: Mapped[str | None] = mapped_column(Text, nullable=True)
-    config: Mapped[dict[str, Any]] = mapped_column(JSON, nullable=False, default=dict)
-    created_at: Mapped[datetime] = mapped_column(
-        DateTime(timezone=True), server_default=func.now(), nullable=False
     )
 
 

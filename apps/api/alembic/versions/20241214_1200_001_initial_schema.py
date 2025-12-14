@@ -1,6 +1,6 @@
 """initial_schema
 
-Revision ID: 001
+Revision ID: 20241214_1200_001
 Revises: 
 Create Date: 2024-12-14 12:00:00
 
@@ -12,7 +12,7 @@ from alembic import op
 from sqlalchemy.dialects import postgresql
 
 # revision identifiers, used by Alembic.
-revision: str = "001"
+revision: str = "20241214_1200_001"
 down_revision: Union[str, None] = None
 branch_labels: Union[str, Sequence[str], None] = None
 depends_on: Union[str, Sequence[str], None] = None

@@ -20,12 +20,9 @@ class SQLAlchemyAgentRepository(AgentRepository):
         model = AgentModel(
             id=agent.id,
             name=agent.name,
-            persona_prompt=agent.persona_prompt,
-            catchphrases=agent.catchphrases,
-            content_rules=agent.content_rules,
-            default_background=agent.default_background,
+            personality_description=agent.personality_description,
             reference_images_folder=agent.reference_images_folder,
-            default_voice_id=agent.default_voice_id,
+            has_generated_images=agent.has_generated_images,
         )
         self.session.add(model)
         await self.session.commit()
@@ -54,12 +51,9 @@ class SQLAlchemyAgentRepository(AgentRepository):
             raise ValueError(f"Agent with id {agent.id} not found")
 
         model.name = agent.name
-        model.persona_prompt = agent.persona_prompt
-        model.catchphrases = agent.catchphrases
-        model.content_rules = agent.content_rules
-        model.default_background = agent.default_background
+        model.personality_description = agent.personality_description
         model.reference_images_folder = agent.reference_images_folder
-        model.default_voice_id = agent.default_voice_id
+        model.has_generated_images = agent.has_generated_images
 
         await self.session.commit()
         await self.session.refresh(model)
@@ -82,12 +76,9 @@ class SQLAlchemyAgentRepository(AgentRepository):
         return Agent(
             id=model.id,
             name=model.name,
-            persona_prompt=model.persona_prompt,
-            catchphrases=model.catchphrases or [],
-            content_rules=model.content_rules or {},
-            default_background=model.default_background,
+            personality_description=model.personality_description,
             reference_images_folder=model.reference_images_folder,
-            default_voice_id=model.default_voice_id,
+            has_generated_images=model.has_generated_images,
             created_at=model.created_at,
             updated_at=model.updated_at,
         )
