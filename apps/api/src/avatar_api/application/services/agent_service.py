@@ -4,7 +4,7 @@ from uuid import uuid4
 
 from avatar_api.application.interfaces.repository import AgentRepository
 from avatar_api.domain.entities import Agent
-from avatar_api.infrastructure.storage import MinIOStorage
+from avatar_api.infrastructure.storage import MinIOStorageProvider
 from avatar_api.utils.logger import get_logger
 
 logger = get_logger(__name__)
@@ -13,7 +13,7 @@ logger = get_logger(__name__)
 class AgentService:
     """Service for managing agents."""
 
-    def __init__(self, repository: AgentRepository, storage: MinIOStorage):
+    def __init__(self, repository: AgentRepository, storage: MinIOStorageProvider):
         """
         Initialize agent service.
 
@@ -27,51 +27,28 @@ class AgentService:
     async def create_agent(
         self,
         name: str,
-        persona_prompt: str,
-        catchphrases: list[str] | None = None,
-        content_rules: dict | None = None,
-        default_background: str | None = None,
-        default_voice_id: str | None = None,
-        reference_images: list[tuple[bytes, str]] | None = None,
+        personality_description: str,
+        reference_images_folder: str | None = None,
     ) -> Agent:
         """
         Create a new agent.
 
         Args:
             name: Agent name
-            persona_prompt: Agent persona description
-            catchphrases: List of agent catchphrases
-            content_rules: Content generation rules
-            default_background: Default background description
-            default_voice_id: Default voice ID
-            reference_images: List of (file_data, filename) tuples
+            personality_description: Personality, accent, and mannerisms description
+            reference_images_folder: Optional path to reference images folder
 
         Returns:
             Created agent
         """
         agent_id = str(uuid4())
-        folder_path = None
-
-        # Upload reference images if provided
-        if reference_images:
-            folder_path = f"agents/{agent_id}/references"
-            for file_data, filename in reference_images:
-                await self.storage.upload_file(
-                    file_data=file_data,
-                    filename=f"{folder_path}/{filename}",
-                    content_type="image/png",
-                )
-            logger.info("agent_images_uploaded", agent_id=agent_id, count=len(reference_images))
 
         agent = Agent(
             id=agent_id,
             name=name,
-            persona_prompt=persona_prompt,
-            catchphrases=catchphrases or [],
-            content_rules=content_rules or {},
-            default_background=default_background,
-            reference_images_folder=folder_path,
-            default_voice_id=default_voice_id,
+            personality_description=personality_description,
+            reference_images_folder=reference_images_folder,
+            has_generated_images=False,
         )
 
         created_agent = await self.repository.create(agent)
@@ -90,11 +67,8 @@ class AgentService:
         self,
         agent_id: str,
         name: str | None = None,
-        persona_prompt: str | None = None,
-        catchphrases: list[str] | None = None,
-        content_rules: dict | None = None,
-        default_background: str | None = None,
-        default_voice_id: str | None = None,
+        personality_description: str | None = None,
+        reference_images_folder: str | None = None,
     ) -> Agent | None:
         """
         Update an existing agent.
@@ -102,11 +76,8 @@ class AgentService:
         Args:
             agent_id: Agent ID
             name: New name
-            persona_prompt: New persona prompt
-            catchphrases: New catchphrases
-            content_rules: New content rules
-            default_background: New default background
-            default_voice_id: New default voice ID
+            personality_description: New personality description
+            reference_images_folder: New reference images folder path
 
         Returns:
             Updated agent or None if not found
@@ -117,16 +88,10 @@ class AgentService:
 
         if name is not None:
             agent.name = name
-        if persona_prompt is not None:
-            agent.persona_prompt = persona_prompt
-        if catchphrases is not None:
-            agent.catchphrases = catchphrases
-        if content_rules is not None:
-            agent.content_rules = content_rules
-        if default_background is not None:
-            agent.default_background = default_background
-        if default_voice_id is not None:
-            agent.default_voice_id = default_voice_id
+        if personality_description is not None:
+            agent.personality_description = personality_description
+        if reference_images_folder is not None:
+            agent.reference_images_folder = reference_images_folder
 
         updated_agent = await self.repository.update(agent)
         logger.info("agent_updated", agent_id=updated_agent.id)
