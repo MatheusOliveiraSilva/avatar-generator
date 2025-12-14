@@ -201,8 +201,8 @@ docker-compose up -d
 # Wait for services to be healthy
 log_info "Waiting for PostgreSQL to fully initialize..."
 
-# Give PostgreSQL time to complete initialization
-sleep 5
+# Give PostgreSQL time to complete initialization (it restarts after running init scripts)
+sleep 10
 
 # Wait for PostgreSQL to be accepting connections (running on port 54320 to avoid conflicts)
 wait_for_service "PostgreSQL" "docker exec avatar-postgres pg_isready -U avatar_user -d avatar_db"
