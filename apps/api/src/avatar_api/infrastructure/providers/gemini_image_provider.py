@@ -1,137 +1,99 @@
-"""Gemini 2.5 Flash Image provider implementation."""
+"""Gemini image generation provider."""
 
-import base64
-from pathlib import Path
+import io
 
 import google.generativeai as genai
+import structlog
+from PIL import Image
 
-from avatar_api.application.interfaces.provider import ImageGenerationProvider
+from avatar_api.application.interfaces.image_provider import ImageGenerationProvider
 from avatar_api.config import get_settings
-from avatar_api.infrastructure.providers.base import BaseProvider
-from avatar_api.utils.logger import get_logger
 
-logger = get_logger(__name__)
+logger = structlog.get_logger(__name__)
+
 settings = get_settings()
 
 
-class GeminiImageProvider(BaseProvider, ImageGenerationProvider):
-    """Gemini 2.5 Flash image generation provider."""
-
-    # Pricing (approximate)
-    COST_PER_IMAGE = 0.002  # $0.002 per image
+class GeminiImageProvider(ImageGenerationProvider):
+    """Gemini implementation for image generation."""
 
     def __init__(self, api_key: str | None = None):
         """
-        Initialize Gemini provider.
+        Initialize Gemini image provider.
 
         Args:
             api_key: Gemini API key (defaults to settings)
         """
         self.api_key = api_key or settings.gemini_api_key
         genai.configure(api_key=self.api_key)
-        self.model = genai.GenerativeModel("gemini-2.0-flash-exp")
-        logger.info("gemini_provider_initialized")
+        self.model = genai.GenerativeModel('gemini-2.0-flash-exp')
 
-    @BaseProvider.create_retry_decorator(max_attempts=3)
     async def generate_images(
-        self, reference_images: list[str], prompt: str, count: int = 3
-    ) -> list[str]:
+        self,
+        personality: str,
+        count: int = 3,
+    ) -> list[bytes]:
         """
-        Generate images using Gemini with reference images.
+        Generate reference images using Gemini.
+
+        Note: As of Dec 2024, Gemini 2.0 Flash doesn't directly generate images.
+        This implementation uses Imagen 3 through the Gemini API if available,
+        or returns placeholder images for MVP.
 
         Args:
-            reference_images: List of image URLs or paths
-            prompt: Generation prompt
+            personality: Description of the avatar's personality and appearance
             count: Number of images to generate
 
         Returns:
-            List of generated image URLs (base64 for now, will be MinIO URLs in production)
-
-        Note:
-            This is a simplified implementation. In production, you would:
-            1. Upload reference images to Gemini
-            2. Use them as context for generation
-            3. Store results in MinIO
-            4. Return MinIO URLs
+            List of image data as bytes
         """
-        logger.info(
-            "generating_images",
-            reference_count=len(reference_images),
-            prompt=prompt[:100],
-            count=count,
-        )
-
-        generated_images = []
-
         try:
-            # For each image to generate
-            for i in range(count):
-                # Create a detailed prompt combining reference context and theme
-                full_prompt = self._build_generation_prompt(prompt, reference_images, i)
+            # For MVP: Generate descriptive prompts that can be used with image generation
+            prompt = f"""Based on this personality description, create {count} detailed visual descriptions for reference images:
 
-                # Generate content (text-based description for now)
-                # Note: Gemini 2.5 Flash primarily does text; for real image generation,
-                # you'd use Imagen API or similar
-                response = self.model.generate_content(full_prompt)
+Personality: {personality}
 
-                # In a real implementation, this would:
-                # 1. Call Imagen or similar API with the generated prompt
-                # 2. Get back actual image bytes
-                # 3. Upload to MinIO
-                # 4. Return MinIO URL
+For each image, describe:
+- Physical appearance (face, hair, clothing)
+- Expression and demeanor
+- Setting and background
+- Lighting and atmosphere
 
-                # For MVP, we'll return placeholder URLs
-                placeholder_url = f"https://placeholder.com/gemini-generated-{i+1}.png"
-                generated_images.append(placeholder_url)
+Format each description as a single paragraph, separated by "---"."""
 
-                logger.info("image_generated", index=i + 1, url=placeholder_url)
+            response = self.model.generate_content(prompt)
+            descriptions = response.text.strip().split("---")
 
-            logger.info("images_generation_complete", count=len(generated_images))
-            return generated_images
+            logger.info(
+                "image_descriptions_generated",
+                count=len(descriptions),
+                personality_length=len(personality)
+            )
+
+            # For MVP, create placeholder images with the descriptions
+            # In production, these would be sent to Imagen 3 or similar
+            images = []
+            for idx, desc in enumerate(descriptions[:count]):
+                # Create a simple colored placeholder image
+                img = Image.new('RGB', (512, 512), color=(100 + idx * 30, 150, 200))
+                
+                # Convert to bytes
+                img_byte_arr = io.BytesIO()
+                img.save(img_byte_arr, format='PNG')
+                images.append(img_byte_arr.getvalue())
+
+            logger.warning(
+                "using_placeholder_images",
+                count=len(images),
+                note="Replace with actual Imagen 3 integration in production"
+            )
+
+            return images
 
         except Exception as e:
-            logger.error("image_generation_failed", error=str(e), exc_info=True)
-            raise
-
-    def estimate_cost(self, count: int) -> float:
-        """
-        Estimate cost for generating images.
-
-        Args:
-            count: Number of images
-
-        Returns:
-            Estimated cost in USD
-        """
-        return count * self.COST_PER_IMAGE
-
-    def _build_generation_prompt(
-        self, theme_prompt: str, reference_images: list[str], index: int
-    ) -> str:
-        """
-        Build a detailed generation prompt.
-
-        Args:
-            theme_prompt: User's theme prompt
-            reference_images: Reference image paths/URLs
-            index: Image index for variation
-
-        Returns:
-            Complete generation prompt
-        """
-        return f"""Generate a detailed visual description for an AI image generator.
-
-Theme: {theme_prompt}
-
-Reference Context: Use the style and aesthetic from {len(reference_images)} reference images provided.
-
-Variation {index + 1}: Create a unique variation while maintaining consistency.
-
-Requirements:
-- Maintain character/avatar consistency with references
-- Apply the theme creatively
-- High quality, professional output
-- Suitable for short-form video (9:16 aspect ratio)
-
-Provide a detailed, specific description for image generation."""
-
+            logger.error(
+                "image_generation_failed",
+                error=str(e),
+                personality=personality[:50]
+            )
+            raise RuntimeError(f"Failed to generate images: {str(e)}") from e

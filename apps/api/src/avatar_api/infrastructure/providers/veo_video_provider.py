@@ -1,161 +1,212 @@
-"""Veo 3.1 video generation provider implementation."""
+"""Veo 3.1 video generation provider."""
 
 import asyncio
-from google.auth import default
-from google.cloud import aiplatform
+import time
+from typing import Any
 
-from avatar_api.application.interfaces.provider import VideoGenerationProvider
+import structlog
+
+# Note: Veo API is not yet fully available in vertex AI SDK
+# from google.cloud import aiplatform
+# from vertexai.preview.vision_models import VideoGenerationModel
+
+from avatar_api.application.interfaces.video_provider import VideoGenerationProvider
 from avatar_api.config import get_settings
-from avatar_api.infrastructure.providers.base import BaseProvider
-from avatar_api.utils.logger import get_logger
 
-logger = get_logger(__name__)
+logger = structlog.get_logger(__name__)
+
 settings = get_settings()
 
 
-class VeoVideoProvider(BaseProvider, VideoGenerationProvider):
-    """Veo 3.1 video generation provider."""
-
-    # Pricing (approximate)
-    COST_PER_SECOND = 0.10  # $0.10 per second of video
+class VeoVideoProvider(VideoGenerationProvider):
+    """Veo 3.1 implementation for video generation via Vertex AI."""
 
     def __init__(self, project_id: str | None = None):
         """
-        Initialize Veo provider.
+        Initialize Veo video provider.
 
         Args:
             project_id: Google Cloud project ID (defaults to settings)
         """
         self.project_id = project_id or settings.google_cloud_project
         
-        # Initialize Vertex AI
-        if self.project_id:
-            aiplatform.init(project=self.project_id)
-            logger.info("veo_provider_initialized", project=self.project_id)
-        else:
-            logger.warning("veo_provider_no_project", message="Project ID not configured")
-
-    @BaseProvider.create_retry_decorator(max_attempts=3)
-    async def generate_video(
-        self, reference_images: list[str], prompt: str, duration_seconds: int = 15
-    ) -> str:
-        """
-        Generate video using Veo 3.1 with reference images.
-
-        Args:
-            reference_images: List of image URLs or paths
-            prompt: Generation prompt
-            duration_seconds: Video duration in seconds
-
-        Returns:
-            Generated video URL
-
-        Note:
-            This is a simplified implementation. Veo 3.1 API usage would include:
-            1. Upload reference images to Google Cloud Storage
-            2. Call Veo API with images and prompt
-            3. Poll for completion (async generation)
-            4. Download result and upload to MinIO
-            5. Return MinIO URL
-        """
-        logger.info(
-            "generating_video",
-            reference_count=len(reference_images),
-            prompt=prompt[:100],
-            duration=duration_seconds,
+        # TODO: Initialize Vertex AI when Veo API is available
+        # aiplatform.init(project=self.project_id, location="us-central1")
+        # self.model = VideoGenerationModel.from_pretrained("veo-001")
+        
+        self.max_poll_attempts = 60  # 5 minutes with 5-second intervals
+        self.poll_interval = 5  # seconds
+        
+        logger.warning(
+            "veo_not_fully_implemented",
+            note="Veo API integration pending - using placeholder implementation"
         )
 
-        try:
-            # Build comprehensive video prompt
-            video_prompt = self._build_video_prompt(prompt, reference_images, duration_seconds)
-
-            logger.info("video_prompt_built", prompt_length=len(video_prompt))
-
-            # Simulate async video generation (would be actual API call)
-            await self._simulate_video_generation(duration_seconds)
-
-            # In production, this would:
-            # 1. Call Veo API: aiplatform.VideoGenerationService.generate(...)
-            # 2. Wait for generation (can take minutes)
-            # 3. Download result
-            # 4. Upload to MinIO
-            # 5. Return MinIO URL
-
-            # For MVP, return placeholder
-            placeholder_url = f"https://placeholder.com/veo-video-{duration_seconds}s.mp4"
-
-            logger.info("video_generated", url=placeholder_url, duration=duration_seconds)
-            return placeholder_url
-
-        except Exception as e:
-            logger.error("video_generation_failed", error=str(e), exc_info=True)
-            raise
-
-    def estimate_cost(self, duration: int) -> float:
-        """
-        Estimate cost for generating video.
-
-        Args:
-            duration: Video duration in seconds
-
-        Returns:
-            Estimated cost in USD
-        """
-        return duration * self.COST_PER_SECOND
-
-    def _build_video_prompt(
-        self, theme_prompt: str, reference_images: list[str], duration: int
+    async def generate_video(
+        self,
+        script: str,
+        background_prompt: str,
+        reference_images: list[str] | None = None,
+        duration_seconds: int = 30,
     ) -> str:
         """
-        Build a comprehensive video generation prompt.
+        Generate a video using Veo 3.1.
 
         Args:
-            theme_prompt: User's theme prompt
-            reference_images: Reference image paths/URLs
-            duration: Video duration
+            script: Text script for the video (used for narration)
+            background_prompt: Description of the background/setting
+            reference_images: Optional list of reference image URLs
+            duration_seconds: Target video duration in seconds
 
         Returns:
-            Complete video prompt
+            URL of the generated video
+
+        Raises:
+            RuntimeError: If video generation fails or times out
         """
-        return f"""Create a {duration}-second video with the following specifications:
+        try:
+            # Combine script and background into a comprehensive prompt
+            prompt = self._build_prompt(script, background_prompt)
 
-Theme: {theme_prompt}
+            logger.info(
+                "veo_generation_started",
+                prompt_length=len(prompt),
+                duration=duration_seconds,
+                has_references=bool(reference_images)
+            )
 
-Character/Subject: Use the visual style and character from the {len(reference_images)} reference images provided.
+            # TODO: Implement actual Veo API call when available
+            # Generate video
+            # response = self.model.generate_video(
+            #     prompt=prompt,
+            #     reference_images=reference_images or [],
+            #     duration_seconds=duration_seconds,
+            #     audio_script=script,
+            # )
+            # video_url = await self._poll_for_completion(response)
+            
+            # Temporary: Return sample video URL (Big Buck Bunny - open source test video)
+            logger.warning("veo_using_placeholder", note="Using sample video. Replace with actual Veo API call when available")
+            await asyncio.sleep(2)
+            # Using a real playable video for MVP demo
+            video_url = "https://commondatastorage.googleapis.com/gtv-videos-bucket/sample/BigBuckBunny.mp4"
 
-Video Requirements:
-- Duration: {duration} seconds
-- Format: Vertical (9:16 aspect ratio) for social media
-- Quality: High definition, smooth motion
-- Consistency: Maintain character appearance throughout
-- Engagement: Dynamic, attention-grabbing content
-- Silent: No audio track (TTS will be added separately)
+            logger.info(
+                "veo_generation_completed",
+                video_url=video_url
+            )
 
-Creative Direction:
-{theme_prompt}
+            return video_url
 
-Technical Specifications:
-- Frame rate: 30 fps minimum
-- Resolution: 1080x1920 (portrait)
-- Codec: H.264
-- No watermarks
-"""
+        except Exception as e:
+            logger.error(
+                "veo_generation_failed",
+                error=str(e),
+                script_length=len(script)
+            )
+            raise RuntimeError(f"Failed to generate video with Veo: {str(e)}") from e
 
-    async def _simulate_video_generation(self, duration: int) -> None:
+    def _build_prompt(self, script: str, background: str) -> str:
         """
-        Simulate video generation delay.
-
-        In production, this would be actual polling of Veo API.
+        Build a comprehensive prompt for Veo.
 
         Args:
-            duration: Video duration (affects generation time)
-        """
-        # Simulate generation time: ~10 seconds per second of video
-        generation_time = min(duration * 10, 120)  # Cap at 2 minutes
-        logger.info("video_generation_started", estimated_time=generation_time)
-        
-        # In production, this would poll the API instead of sleeping
-        await asyncio.sleep(2)  # Short delay for MVP
-        
-        logger.info("video_generation_polling_complete")
+            script: The script text
+            background: Background description
 
+        Returns:
+            Combined prompt string
+        """
+        return f"""Create a dynamic video with the following elements:
+
+Setting: {background}
+
+Narration: {script}
+
+Visual Style:
+- Realistic and engaging
+- Good lighting
+- Smooth camera movements
+- Professional quality
+- Match the energy and tone of the narration
+
+The video should feel natural and authentic, with the avatar speaking directly to the camera."""
+
+    async def _poll_for_completion(self, response: Any) -> str:
+        """
+        Poll for video generation completion.
+
+        Args:
+            response: Initial generation response
+
+        Returns:
+            URL of the completed video
+
+        Raises:
+            RuntimeError: If polling times out or fails
+        """
+        for attempt in range(self.max_poll_attempts):
+            await asyncio.sleep(self.poll_interval)
+
+            try:
+                # Check if video is ready
+                # Note: Actual API might differ
+                if hasattr(response, 'done') and response.done():
+                    video_url = response.result().video_uri
+                    return video_url
+
+                logger.debug(
+                    "polling_veo_status",
+                    attempt=attempt + 1,
+                    max_attempts=self.max_poll_attempts
+                )
+
+            except Exception as e:
+                logger.warning(
+                    "poll_attempt_failed",
+                    attempt=attempt + 1,
+                    error=str(e)
+                )
+
+        raise RuntimeError(
+            f"Video generation timed out after {self.max_poll_attempts * self.poll_interval} seconds"
+        )
+
+
+class VeoVideoProviderStub(VideoGenerationProvider):
+    """
+    Stub implementation of Veo provider for testing without API access.
+
+    This returns a placeholder URL immediately. Replace with VeoVideoProvider
+    when Veo API access is available.
+    """
+
+    async def generate_video(
+        self,
+        script: str,
+        background_prompt: str,
+        reference_images: list[str] | None = None,
+        duration_seconds: int = 30,
+    ) -> str:
+        """
+        Generate a placeholder video URL.
+
+        Args:
+            script: Text script for the video
+            background_prompt: Description of the background/setting
+            reference_images: Optional list of reference image URLs
+            duration_seconds: Target video duration in seconds
+
+        Returns:
+            Placeholder video URL
+        """
+        logger.warning(
+            "using_stub_video_provider",
+            note="Using sample video. Replace with VeoVideoProvider when API access is available"
+        )
+
+        # Simulate processing time
+        await asyncio.sleep(2)
+
+        # Return real playable video URL for MVP demo (Big Buck Bunny - open source)
+        return "https://commondatastorage.googleapis.com/gtv-videos-bucket/sample/BigBuckBunny.mp4"
