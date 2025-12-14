@@ -8,15 +8,15 @@ from avatar_api.application.interfaces.provider import (
 from avatar_api.application.interfaces.repository import (
     AgentRepository,
     JobRepository,
-    VoiceRepository,
 )
+from avatar_api.application.interfaces.storage import StorageProvider
 
 __all__ = [
     "AgentRepository",
-    "VoiceRepository",
     "JobRepository",
     "ImageGenerationProvider",
     "VideoGenerationProvider",
     "TTSProvider",
+    "StorageProvider",
 ]
 

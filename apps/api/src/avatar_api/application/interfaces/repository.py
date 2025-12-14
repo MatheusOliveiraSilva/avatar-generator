@@ -2,7 +2,7 @@
 
 from abc import ABC, abstractmethod
 
-from avatar_api.domain.entities import Agent, Job, Voice
+from avatar_api.domain.entities import Agent, Job
 
 
 class AgentRepository(ABC):
@@ -31,30 +31,6 @@ class AgentRepository(ABC):
     @abstractmethod
     async def delete(self, agent_id: str) -> bool:
         """Delete an agent by ID."""
-        pass
-
-
-class VoiceRepository(ABC):
-    """Abstract repository for Voice entities."""
-
-    @abstractmethod
-    async def create(self, voice: Voice) -> Voice:
-        """Create a new voice."""
-        pass
-
-    @abstractmethod
-    async def get_by_id(self, voice_id: str) -> Voice | None:
-        """Get voice by ID."""
-        pass
-
-    @abstractmethod
-    async def get_all(self, skip: int = 0, limit: int = 100) -> list[Voice]:
-        """Get all voices with pagination."""
-        pass
-
-    @abstractmethod
-    async def delete(self, voice_id: str) -> bool:
-        """Delete a voice by ID."""
         pass
 
 
