@@ -10,22 +10,16 @@ class AgentCreate(BaseModel):
     """Schema for creating an agent."""
 
     name: str = Field(..., min_length=1, max_length=255)
-    persona_prompt: str = Field(..., min_length=1)
-    catchphrases: list[str] = Field(default_factory=list)
-    content_rules: dict[str, Any] = Field(default_factory=dict)
-    default_background: str | None = None
-    default_voice_id: str | None = None
+    personality_description: str = Field(..., min_length=1, description="Personality, accent, and mannerisms")
+    reference_images_folder: str | None = Field(None, description="Path to reference images folder")
 
 
 class AgentUpdate(BaseModel):
     """Schema for updating an agent."""
 
     name: str | None = Field(None, min_length=1, max_length=255)
-    persona_prompt: str | None = Field(None, min_length=1)
-    catchphrases: list[str] | None = None
-    content_rules: dict[str, Any] | None = None
-    default_background: str | None = None
-    default_voice_id: str | None = None
+    personality_description: str | None = Field(None, min_length=1)
+    reference_images_folder: str | None = None
 
 
 class AgentResponse(BaseModel):
@@ -35,12 +29,9 @@ class AgentResponse(BaseModel):
 
     id: str
     name: str
-    persona_prompt: str
-    catchphrases: list[str]
-    content_rules: dict[str, Any]
-    default_background: str | None
+    personality_description: str
     reference_images_folder: str | None
-    default_voice_id: str | None
+    has_generated_images: bool
     created_at: datetime
     updated_at: datetime
 

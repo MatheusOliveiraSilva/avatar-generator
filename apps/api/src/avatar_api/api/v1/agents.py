@@ -1,6 +1,6 @@
 """Agent management endpoints."""
 
-from fastapi import APIRouter, Depends, File, Form, HTTPException, UploadFile, status
+from fastapi import APIRouter, Depends, HTTPException, status
 
 from avatar_api.api.schemas import AgentCreate, AgentResponse, AgentUpdate
 from avatar_api.application.services import AgentService
@@ -11,51 +11,23 @@ router = APIRouter()
 
 @router.post("", response_model=AgentResponse, status_code=status.HTTP_201_CREATED)
 async def create_agent(
-    name: str = Form(...),
-    persona_prompt: str = Form(...),
-    catchphrases: str = Form("[]"),  # JSON array as string
-    content_rules: str = Form("{}"),  # JSON object as string
-    default_background: str | None = Form(None),
-    default_voice_id: str | None = Form(None),
-    reference_images: list[UploadFile] = File(default=[]),
+    agent_data: AgentCreate,
     service: AgentService = Depends(get_agent_service),
 ) -> AgentResponse:
     """
-    Create a new agent with optional reference images.
+    Create a new agent.
 
-    Accepts multipart/form-data for file uploads.
+    Expects JSON body with name and personality_description.
     """
-    import json
-
     try:
-        # Parse JSON fields
-        catchphrases_list = json.loads(catchphrases) if catchphrases else []
-        content_rules_dict = json.loads(content_rules) if content_rules else {}
-
-        # Process uploaded images
-        image_files = []
-        if reference_images:
-            for upload_file in reference_images:
-                content = await upload_file.read()
-                image_files.append((content, upload_file.filename or "image.png"))
-
         agent = await service.create_agent(
-            name=name,
-            persona_prompt=persona_prompt,
-            catchphrases=catchphrases_list,
-            content_rules=content_rules_dict,
-            default_background=default_background,
-            default_voice_id=default_voice_id,
-            reference_images=image_files if image_files else None,
+            name=agent_data.name,
+            personality_description=agent_data.personality_description,
+            reference_images_folder=agent_data.reference_images_folder,
         )
 
         return AgentResponse.model_validate(agent)
 
-    except json.JSONDecodeError as e:
-        raise HTTPException(
-            status_code=status.HTTP_400_BAD_REQUEST,
-            detail=f"Invalid JSON in form fields: {str(e)}",
-        )
     except Exception as e:
         raise HTTPException(
             status_code=status.HTTP_500_INTERNAL_SERVER_ERROR,
@@ -99,11 +71,8 @@ async def update_agent(
     agent = await service.update_agent(
         agent_id=agent_id,
         name=update_data.name,
-        persona_prompt=update_data.persona_prompt,
-        catchphrases=update_data.catchphrases,
-        content_rules=update_data.content_rules,
-        default_background=update_data.default_background,
-        default_voice_id=update_data.default_voice_id,
+        personality_description=update_data.personality_description,
+        reference_images_folder=update_data.reference_images_folder,
     )
 
     if not agent:
