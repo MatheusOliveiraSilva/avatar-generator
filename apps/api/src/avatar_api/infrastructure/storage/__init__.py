@@ -1,6 +1,5 @@
-"""Storage infrastructure."""
+"""Storage implementations."""
 
-from avatar_api.infrastructure.storage.minio_client import MinIOStorage
+from avatar_api.infrastructure.storage.minio_provider import MinIOStorageProvider
 
-__all__ = ["MinIOStorage"]
-
+__all__ = ["MinIOStorageProvider"]
