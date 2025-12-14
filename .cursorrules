@@ -1,0 +1,532 @@
+# Avatar Video Generator - Cursor Rules (Dec 2025)
+
+## Project Overview
+This is a monorepo project for generating AI-powered short-form videos with fictional avatars. The system uses Clean Architecture, Strategy Pattern for providers, and LangGraph for pipeline orchestration.
+
+## Technology Stack
+- **Frontend**: Next.js 15+ (App Router), TypeScript, TailwindCSS, shadcn/ui
+- **Backend**: FastAPI (Python 3.13), SQLAlchemy, Alembic, Celery
+- **Infrastructure**: PostgreSQL, Redis, MinIO (S3-compatible)
+- **AI Providers**: Google Gemini 2.5 Flash (images), Veo 3.1 (video)
+- **Package Management**: uv (Python), npm (Node.js)
+
+## Architecture Principles
+
+### Clean Architecture
+- **Domain Layer**: Pure business entities and enums (no external dependencies)
+- **Application Layer**: Use cases, services, and abstract interfaces
+- **Infrastructure Layer**: Concrete implementations (DB, providers, storage)
+- **API Layer**: REST endpoints, request/response schemas
+
+### Dependency Flow
+```
+API → Application → Domain
+         ↓
+    Infrastructure
+```
+- Dependencies always point inward
+- Inner layers never depend on outer layers
+- Use Dependency Injection for loose coupling
+
+## Code Organization Rules
+
+### File Structure
+- Keep files under 300 lines; split when exceeding
+- One class per file (except small related classes)
+- Group related functionality in modules
+- Use clear, descriptive file names matching content
+
+### Module Organization
+```
+module/
+├── __init__.py          # Public API exports only
+├── models.py            # Data models/entities
+├── interfaces.py        # Abstract base classes
+├── service.py           # Business logic
+└── repository.py        # Data access
+```
+
+### Naming Conventions
+- **Python**:
+  - Classes: `PascalCase` (e.g., `AgentService`)
+  - Functions/methods: `snake_case` (e.g., `create_agent`)
+  - Constants: `UPPER_SNAKE_CASE` (e.g., `MAX_COST_PER_JOB`)
+  - Private: `_leading_underscore` (e.g., `_internal_method`)
+- **TypeScript**:
+  - Interfaces/Types: `PascalCase` (e.g., `AgentResponse`)
+  - Functions/variables: `camelCase` (e.g., `createAgent`)
+  - Components: `PascalCase` (e.g., `AgentCard`)
+  - Files: Match content name (e.g., `AgentCard.tsx`)
+
+## Design Patterns
+
+### Strategy Pattern (Providers)
+- All AI providers implement abstract interfaces
+- Swap implementations without changing business logic
+- Example: `ImageGenerationProvider`, `VideoGenerationProvider`, `TTSProvider`
+
+### Repository Pattern (Data Access)
+- Isolate data access from business logic
+- Abstract database operations behind interfaces
+- Enable easy testing with mock repositories
+
+### Dependency Injection
+- Use FastAPI's dependency injection system
+- Define dependencies in `dependencies.py`
+- Never hardcode instantiation of services/repositories
+
+### Factory Pattern
+- Use for complex object creation
+- Centralize configuration logic
+- Example: Provider factories with environment-based config
+
+## Python Best Practices
+
+### Type Hints
+- **ALWAYS** use type hints for function signatures
+- Use `typing` module for complex types
+- Use `Optional[T]` for nullable values
+- Use `List[T]`, `Dict[K, V]` for collections
+
+```python
+# Good
+async def create_agent(
+    name: str,
+    persona_prompt: str,
+    repository: AgentRepository
+) -> Agent:
+    ...
+
+# Bad
+async def create_agent(name, persona_prompt, repository):
+    ...
+```
+
+### Async/Await
+- Use `async def` for I/O operations (DB, API calls, file operations)
+- Use `await` for async function calls
+- Don't block async functions with synchronous operations
+
+### Error Handling
+- Use specific exception types
+- Create custom exceptions in `domain/exceptions.py`
+- Always log errors with context
+- Return meaningful error messages to users
+
+```python
+# Good
+class AgentNotFoundException(Exception):
+    def __init__(self, agent_id: str):
+        self.agent_id = agent_id
+        super().__init__(f"Agent {agent_id} not found")
+
+# Usage
+if not agent:
+    raise AgentNotFoundException(agent_id)
+```
+
+### Pydantic Models
+- Use for validation and serialization
+- Define in `api/schemas/` for API contracts
+- Use `ConfigDict` for ORM mode
+- Validate all external inputs
+
+### Database Operations
+- Use async SQLAlchemy sessions
+- Always use context managers for sessions
+- Use transactions for multi-step operations
+- Add proper indexes for query optimization
+
+### Testing
+- Write unit tests for services and utilities
+- Write integration tests for API endpoints and pipeline
+- Use pytest fixtures for common setup
+- Mock external dependencies (providers, storage)
+- Aim for >80% coverage on business logic
+
+## TypeScript/React Best Practices
+
+### Components
+- Use functional components with hooks
+- Keep components under 200 lines
+- Extract complex logic to custom hooks
+- Use TypeScript interfaces for props
+
+```typescript
+// Good
+interface AgentCardProps {
+  agent: Agent;
+  onEdit: (id: string) => void;
+  onDelete: (id: string) => void;
+}
+
+export function AgentCard({ agent, onEdit, onDelete }: AgentCardProps) {
+  // Implementation
+}
+```
+
+### State Management
+- Use React Server Components where possible
+- Use `useState` for local component state
+- Use `useEffect` sparingly (prefer Server Components)
+- Fetch data in Server Components or use SWR/React Query
+
+### API Calls
+- Centralize API client in `lib/api-client.ts`
+- Use axios with proper error handling
+- Define response types in `types/api.ts`
+- Handle loading and error states
+
+### Styling
+- Use TailwindCSS utility classes
+- Use shadcn/ui for base components
+- Keep custom CSS minimal
+- Use CSS variables for theming
+
+## Code Quality Standards
+
+### Linting and Formatting
+- **Python**: Use `ruff` for linting and formatting
+- **TypeScript**: Use ESLint + Prettier
+- Fix all linting errors before committing
+- Configure pre-commit hooks
+
+### Comments and Documentation
+- Write docstrings for all public functions/classes
+- Use Google-style docstrings for Python
+- Explain **why**, not **what** in comments
+- Document complex algorithms and business rules
+
+```python
+# Good
+def estimate_cost(self, job_params: dict[str, Any]) -> CostEstimate:
+    """
+    Estimate the total cost of a video generation job.
+    
+    Args:
+        job_params: Dictionary containing theme_prompt and other job parameters
+        
+    Returns:
+        CostEstimate with breakdown of costs per operation
+        
+    Note:
+        This uses provider-specific pricing and adds 10% buffer for storage
+    """
+```
+
+### Code Reviews
+- Keep functions under 50 lines
+- Maximum 3 levels of nesting
+- Single Responsibility Principle
+- DRY (Don't Repeat Yourself)
+- YAGNI (You Ain't Gonna Need It)
+
+## Security Best Practices
+
+### Environment Variables
+- Never commit secrets or API keys
+- Use `.env` files (gitignored)
+- Validate all env vars at startup
+- Use `pydantic-settings` for Python config
+
+### Input Validation
+- Validate all user inputs
+- Sanitize file uploads
+- Use Pydantic for request validation
+- Set size limits on uploads
+
+### API Security
+- Validate all request payloads
+- Use proper HTTP status codes
+- Rate limit expensive operations
+- Sanitize error messages (no stack traces in production)
+
+## Performance Guidelines
+
+### Database Queries
+- Use `select()` with explicit columns (avoid `SELECT *`)
+- Add indexes for foreign keys and frequently queried columns
+- Use pagination for list endpoints
+- Use `joinedload()` to avoid N+1 queries
+
+### Caching
+- Cache expensive operations in Redis
+- Set appropriate TTLs
+- Invalidate cache on updates
+- Use cache keys with version prefix
+
+### File Operations
+- Stream large files (don't load in memory)
+- Use async file operations
+- Implement cleanup for temporary files
+- Set size limits for uploads
+
+### API Optimization
+- Use connection pooling for DB and Redis
+- Implement request timeout
+- Use background tasks for long operations
+- Return 202 Accepted for async jobs
+
+## Testing Strategy
+
+### Unit Tests
+- Test pure functions and business logic
+- Mock external dependencies
+- Test edge cases and error conditions
+- Use parametrize for multiple scenarios
+
+### Integration Tests
+- Test API endpoints end-to-end
+- Use test database (separate from dev)
+- Test happy path and error scenarios
+- Verify database state after operations
+
+### Test Organization
+```
+tests/
+├── unit/
+│   ├── test_services.py
+│   ├── test_providers.py
+│   └── test_cost_estimator.py
+├── integration/
+│   ├── test_api.py
+│   ├── test_pipeline.py
+│   └── test_jobs.py
+└── conftest.py  # Shared fixtures
+```
+
+## Git Workflow
+
+### Commit Messages
+- Use conventional commits format
+- Format: `type(scope): description`
+- Types: `feat`, `fix`, `refactor`, `test`, `docs`, `chore`
+- Keep first line under 72 characters
+
+```
+feat(agents): add CRUD endpoints for agent management
+fix(pipeline): handle timeout in video generation step
+refactor(providers): extract common retry logic
+test(jobs): add integration tests for job lifecycle
+```
+
+### Branching
+- `main`: production-ready code
+- `develop`: integration branch
+- `feature/*`: new features
+- `fix/*`: bug fixes
+- Never force push to main
+
+## Error Handling Patterns
+
+### API Endpoints
+```python
+from fastapi import HTTPException, status
+
+@router.post("/agents", status_code=status.HTTP_201_CREATED)
+async def create_agent(request: CreateAgentRequest) -> AgentResponse:
+    try:
+        agent = await agent_service.create(request)
+        return AgentResponse.model_validate(agent)
+    except ValidationError as e:
+        raise HTTPException(
+            status_code=status.HTTP_400_BAD_REQUEST,
+            detail=str(e)
+        )
+    except Exception as e:
+        logger.error(f"Failed to create agent: {e}", exc_info=True)
+        raise HTTPException(
+            status_code=status.HTTP_500_INTERNAL_SERVER_ERROR,
+            detail="Failed to create agent"
+        )
+```
+
+### Service Layer
+```python
+class AgentService:
+    async def create(self, data: CreateAgentData) -> Agent:
+        try:
+            # Business logic
+            agent = await self.repository.create(data)
+            logger.info(f"Created agent {agent.id}")
+            return agent
+        except IntegrityError:
+            raise AgentAlreadyExistsError(data.name)
+```
+
+## Logging Standards
+
+### Structured Logging
+- Use JSON format for logs
+- Include context (user_id, request_id, job_id)
+- Log levels: DEBUG, INFO, WARNING, ERROR, CRITICAL
+- Never log sensitive data (API keys, passwords)
+
+```python
+import structlog
+
+logger = structlog.get_logger(__name__)
+
+# Good
+logger.info(
+    "agent_created",
+    agent_id=agent.id,
+    name=agent.name,
+    created_by="system"
+)
+
+# Bad
+logger.info(f"Created agent {agent.name}")
+```
+
+## Code Smells to Avoid
+
+### Python
+- ❌ God classes (>500 lines)
+- ❌ Long functions (>50 lines)
+- ❌ Deeply nested conditionals (>3 levels)
+- ❌ Global state
+- ❌ Circular imports
+- ❌ Bare `except:` clauses
+- ❌ Mutable default arguments
+
+### TypeScript
+- ❌ `any` type (use `unknown` if necessary)
+- ❌ Prop drilling (>3 levels)
+- ❌ Huge components (>200 lines)
+- ❌ Side effects in render
+- ❌ Missing error boundaries
+- ❌ Unhandled promise rejections
+
+## Documentation Requirements
+
+### README Files
+- Project overview and goals
+- Setup instructions (step-by-step)
+- Environment variables documentation
+- Common commands and workflows
+- Troubleshooting section
+
+### API Documentation
+- OpenAPI/Swagger for all endpoints
+- Request/response examples
+- Error codes and meanings
+- Authentication requirements
+- Rate limiting info
+
+### Code Documentation
+- Module-level docstrings
+- Class and function docstrings
+- Complex algorithm explanations
+- Architecture decision records (ADRs)
+
+## Provider-Specific Guidelines
+
+### Gemini API
+- Use async client
+- Handle rate limits (exponential backoff)
+- Validate response structure
+- Log token usage for cost tracking
+
+### Veo API
+- Handle async video generation (polling)
+- Implement timeout (max 5 minutes)
+- Store intermediate results
+- Retry on transient failures (3 attempts)
+
+### MinIO/S3
+- Use presigned URLs for uploads
+- Set proper content types
+- Implement lifecycle policies
+- Use bucket versioning
+
+## Cost Management
+
+### Tracking
+- Log all provider API calls
+- Track token usage and pricing
+- Store actual costs in DB
+- Alert on budget threshold
+
+### Optimization
+- Cache generated images when possible
+- Batch operations where allowed
+- Use cheaper models for non-critical tasks
+- Implement request deduplication
+
+## Deployment Checklist
+
+### Before Deploy
+- [ ] All tests passing
+- [ ] Linting checks pass
+- [ ] Database migrations ready
+- [ ] Environment variables documented
+- [ ] Secrets rotated (if needed)
+- [ ] Error tracking configured
+
+### Production Settings
+- Set proper CORS origins
+- Enable HTTPS only
+- Use production database
+- Set log level to INFO
+- Enable monitoring
+- Configure backups
+
+## Monitoring and Observability
+
+### Metrics to Track
+- API response times
+- Job completion rates
+- Provider API latency
+- Error rates by endpoint
+- Cost per job
+- Queue depth
+
+### Alerts
+- High error rate (>5%)
+- Slow response times (>2s p95)
+- Job failures
+- Cost threshold exceeded
+- Queue backup (>100 pending)
+
+## Development Workflow
+
+### Before Starting Work
+1. Pull latest changes
+2. Create feature branch
+3. Review related code
+4. Write tests first (TDD when possible)
+
+### During Development
+1. Write clean, documented code
+2. Run tests frequently
+3. Commit small, logical changes
+4. Keep main branch stable
+
+### Before Committing
+1. Run full test suite
+2. Fix all linting errors
+3. Update documentation
+4. Review your own diff
+
+### Code Review Checklist
+- [ ] Tests included and passing
+- [ ] Documentation updated
+- [ ] No commented-out code
+- [ ] Error handling present
+- [ ] No hardcoded values
+- [ ] Performance considered
+- [ ] Security implications reviewed
+
+## AI Assistant Guidelines
+
+When helping with this project:
+- Follow all patterns established in existing code
+- Prioritize maintainability over cleverness
+- Suggest refactoring when code smells detected
+- Always include type hints and docstrings
+- Write tests for new functionality
+- Consider scalability implications
+- Flag potential security issues
+- Estimate cost impact of changes
+
