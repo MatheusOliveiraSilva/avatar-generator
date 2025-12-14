@@ -3,18 +3,22 @@
 import asyncio
 from typing import Any
 
+import structlog
+from redis.asyncio import from_url
+
+from avatar_api.application.pipeline.video_generation_graph import VideoGenerationPipeline
+from avatar_api.config import get_settings
 from avatar_api.domain.enums import JobStatus
 from avatar_api.infrastructure.database.repositories import (
     SQLAlchemyAgentRepository,
     SQLAlchemyJobRepository,
 )
 from avatar_api.infrastructure.database.session import AsyncSessionLocal
+from avatar_api.infrastructure.pubsub.progress_publisher import ProgressPublisher
 from avatar_api.infrastructure.tasks.celery_app import celery_app
-from avatar_api.orchestration import create_video_pipeline
-from avatar_api.orchestration.state import PipelineState
-from avatar_api.utils.logger import get_logger
 
-logger = get_logger(__name__)
+logger = structlog.get_logger(__name__)
+settings = get_settings()
 
 
 @celery_app.task(bind=True, name="trigger_video_generation")
@@ -75,6 +79,8 @@ async def _run_pipeline(job_id: str) -> dict[str, Any]:
     Returns:
         Result dictionary
     """
+    redis_client = None
+    
     async with AsyncSessionLocal() as session:
         try:
             # Get job and agent from database
@@ -91,48 +97,52 @@ async def _run_pipeline(job_id: str) -> dict[str, Any]:
 
             # Mark job as processing
             job.status = JobStatus.PROCESSING
+            job.current_step = "starting"
             await job_repo.update(job)
             await session.commit()
 
             logger.info("pipeline_starting", job_id=job_id, agent_id=agent.id)
 
-            # Create pipeline
-            pipeline = create_video_pipeline()
+            # Create Redis client for progress publishing
+            redis_client = await from_url(
+                settings.redis_url,
+                encoding="utf-8",
+                decode_responses=True
+            )
+            progress_publisher = ProgressPublisher(redis_client)
 
-            # Build initial state
-            initial_state: PipelineState = {
-                "job_id": job_id,
-                "agent_id": agent.id,
-                "theme_prompt": job.theme_prompt,
-                "background_prompt": job.background_prompt,
-                "persona_prompt": agent.persona_prompt,
-                "reference_images": [],  # TODO: Load from MinIO based on agent.reference_images_folder
-                "estimated_cost": 0.0,
-                "actual_cost": 0.0,
-                "cost_approved": False,
-                "max_cost": 5.0,
-                "generated_image_urls": [],
-                "script": None,
-                "video_url": None,
-                "error": None,
-                "retry_count": 0,
-                "current_step": "starting",
-            }
+            # Publish initial progress
+            await progress_publisher.publish_progress(
+                job_id=job_id,
+                step="started",
+                progress=0.0,
+                message="Iniciando geração do vídeo..."
+            )
 
-            # Execute pipeline
+            # Create and execute pipeline
+            pipeline = VideoGenerationPipeline()
+            
             logger.info("pipeline_executing", job_id=job_id)
-            final_state = await pipeline.ainvoke(initial_state)
+            
+            final_state = await pipeline.execute(
+                job_id=job_id,
+                agent=agent,
+                theme=job.theme_prompt,
+                background=job.background_prompt or "Ambiente neutro e profissional",
+                progress_publisher=progress_publisher
+            )
 
             # Update job with results
             if final_state.get("error"):
-                job.mark_as_failed(final_state["error"])
+                job.status = JobStatus.FAILED
+                job.error_message = final_state["error"]
+                job.current_step = "failed"
             else:
+                job.status = JobStatus.COMPLETED
                 job.script = final_state.get("script")
-                job.generated_image_urls = final_state.get("generated_image_urls", [])
+                job.generated_image_urls = final_state.get("reference_images", [])
                 job.video_url = final_state.get("video_url")
-                job.estimated_cost_usd = final_state.get("estimated_cost")
-                job.actual_cost_usd = final_state.get("actual_cost")
-                job.mark_as_completed()
+                job.current_step = "completed"
 
             await job_repo.update(job)
             await session.commit()
@@ -141,20 +151,23 @@ async def _run_pipeline(job_id: str) -> dict[str, Any]:
                 "pipeline_complete",
                 job_id=job_id,
                 success=not final_state.get("error"),
-                actual_cost=final_state.get("actual_cost", 0.0),
+                video_url=final_state.get("video_url")
             )
 
             return {
                 "success": not final_state.get("error"),
                 "job_id": job_id,
                 "video_url": final_state.get("video_url"),
-                "actual_cost": final_state.get("actual_cost", 0.0),
                 "error": final_state.get("error"),
             }
 
         except Exception as e:
-            logger.error("pipeline_execution_failed", job_id=job_id, error=str(e))
+            logger.error("pipeline_execution_failed", job_id=job_id, error=str(e), exc_info=True)
             raise
+        
+        finally:
+            if redis_client:
+                await redis_client.close()
 
 
 async def _mark_job_failed(job_id: str, error: str) -> None:
